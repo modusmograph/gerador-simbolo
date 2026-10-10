@@ -1,0 +1,18 @@
+ESTRELA ARMILAR — EXPORTAÇÃO PARA GITHUB E VERCEL
+
+Versão 5. Código: 5d240297854b15dc42fadddc35180dbad98f2c99
+
+1. Descompacte este ZIP.
+2. Crie um repositório no GitHub e envie a pasta dist inteira e este arquivo.
+3. Importe o repositório na Vercel.
+4. Use Framework Preset: Other; Root Directory: dist;
+   Build Command: override ativado e campo vazio; Output Directory: .
+5. Clique em Deploy.
+
+A pasta dist contém index.html, Libre Baskerville e Work Sans.
+O site é estático e não precisa de variáveis de ambiente.
+O modo 3D carrega Three.js 0.147.0 e seus complementos de
+https://cdn.jsdelivr.net/npm/three@0.147.0/ e requer conexão à internet.
+
+Esta exportação preserva o código da versão atual. Alterações posteriores
+no Sites precisam ser exportadas e enviadas novamente ao GitHub.
