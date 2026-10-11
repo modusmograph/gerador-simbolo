@@ -184,7 +184,7 @@ h2,h3{font-family:var(--font-body)!important}h2{font-size:26px;font-weight:500;l
       </div>
       <div class="toggles" id="dlrow" hidden>
         <button type="button" class="btn primary js-dl-svg">Baixar SVG</button>
-        <button type="button" class="btn primary js-dl-png">Baixar PNG</button>
+        <button type="button" class="btn primary js-dl-png">Baixar PNG</button><button type="button" class="btn primary js-dl-glb" disabled>Baixar GLB</button>
         <span class="status" id="dl_status" role="status" aria-live="polite"></span>
       </div>
       <p class="legend" id="legend2d">As guias mostram os eixos e qual linha passa à frente em cada cruzamento.</p>
@@ -234,6 +234,17 @@ h2,h3{font-family:var(--font-body)!important}h2{font-size:26px;font-weight:500;l
       </div>
     </section>
   </div>
+
+  <section id="studies">
+    <h2>Guarde este estudo</h2>
+    <p class="tip">Salve uma versão para voltar ao mesmo ângulo, posição, cortes e materiais. Os estudos ficam neste navegador; o JSON permite levar os ajustes para outro lugar.</p>
+    <div class="panel">
+      <div class="fields"><div class="f"><label for="study-name">Nome do estudo</label><input id="study-name" type="text" maxlength="80" placeholder="Ex.: opção 01 — inclinada"></div><div class="f"><label for="study-list">Estudos salvos</label><select id="study-list"></select></div></div>
+      <div class="toggles" style="margin-top:14px"><button type="button" class="btn primary" id="study-save">Salvar estudo</button><button type="button" class="btn" id="study-load">Carregar</button><button type="button" class="btn" id="study-delete">Excluir da lista</button><button type="button" class="btn" id="study-copy">Copiar parâmetros</button><button type="button" class="btn" id="study-download">Baixar JSON</button><label class="btn">Abrir JSON<input type="file" id="study-file" accept=".json,application/json" hidden></label></div>
+      <label for="study-json" class="label" style="display:block;margin-top:20px">Cole os parâmetros aqui</label><textarea id="study-json" rows="5" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:monospace" placeholder="Cole o texto copiado de outro estudo"></textarea>
+      <button type="button" class="btn primary" id="study-apply">Aplicar parâmetros</button><p class="helper" id="study-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
 
   <section>
     <h2>Compare os ângulos</h2>
@@ -292,8 +303,8 @@ h2,h3{font-family:var(--font-body)!important}h2{font-size:26px;font-weight:500;l
         <div class="f"><label for="d_bg">Fundo do PNG</label><select id="d_bg"><option value="none" selected>Transparente</option><option value="stage">Igual ao palco</option><option value="white">Branco</option><option value="black">Preto</option></select></div>
         <div class="f"><label for="d_col">Cor do SVG</label><input type="color" id="d_col" value="#111111"></div>
       </div>
-      <div class="toggles"><button type="button" class="btn primary js-dl-svg">Baixar SVG</button><button type="button" class="btn primary js-dl-png">Baixar PNG</button></div>
-      <p class="helper">SVG: desenho vetorial. PNG: imagem do símbolo; no modo Volume, até 2048 px e com fundo. Efeitos podem mudar ao abrir o SVG em outros editores.</p>
+      <div class="toggles"><button type="button" class="btn primary js-dl-svg">Baixar SVG</button><button type="button" class="btn primary js-dl-png">Baixar PNG</button><button type="button" class="btn primary js-dl-glb" disabled>Baixar GLB</button></div>
+      <p class="helper">SVG: desenho vetorial. PNG: imagem do símbolo; no modo Volume, até 2048 px e com fundo. Efeitos podem mudar ao abrir o SVG em outros editores. GLB: modelo 3D com cores, gradientes e materiais; disponível no modo Volume. A iluminação, os reflexos do ambiente e o halo do neon dependem do programa onde você abrir.</p>
     </div>
     <div class="export">
       <div class="box">
@@ -806,6 +817,7 @@ function syncAll(){
   $('#stops').style.display=st.colorMode==='solid'?'none':'flex';
   const is3=view==='3d';
   $('#g_3d').hidden=!is3;
+  document.querySelectorAll('.js-dl-glb').forEach(b=>{b.disabled=!is3||glbBusy;b.title=is3?'Baixar o modelo com os materiais atuais':'Ative o modo Volume para baixar o GLB';});
   for(const key of ['transmission','bloom']){const row=SL.find(s=>s.obj===t3&&s.key===key);if(row)row.row.hidden=key==='transmission'?t3.mat!=='glass':t3.mat!=='neon';}
   $('#levels').hidden=is3;
   $('#g3help').textContent=t3.mat==='glass'?'Vidro translúcido com a cor de cada plano.':t3.mat==='neon'?'Linhas luminosas com a cor de cada plano.':t3.mat==='chrome'?'Cromo reflete um ambiente de estúdio.':'As cores da paleta mudam com a superfície e o ângulo de visão.';
@@ -1136,15 +1148,19 @@ function build3D(){
   if(T.scene.background&&T.scene.background.isTexture)T.scene.background.dispose();
   T.scene.background=bgTexture();T.renderer.toneMappingExposure=t3.exposure;
   T.bloom.enabled=t3.mat==='neon';T.bloom.strength=t3.bloom;T.bloom.radius=.38;T.bloom.threshold=1.05;
+  applyStudyCamera();
   need3D=false;
+}
+function update3DTransform(now){
+  const sp=(anim?p.spin+period()*(((now-t0)/spinDuration)%1):p.spin)+preview.spin;
+  T.group.rotation.set(rad(p.tilt+preview.tilt),rad(sp),0);
+  T.group.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-rad(preview.roll)));
 }
 function frame3D(now){
   if(!T||!T.running) return;
   T.raf=requestAnimationFrame(frame3D);
   if(need3D) build3D();
-  const sp=(anim?p.spin+period()*(((now-t0)/spinDuration)%1):p.spin)+preview.spin;
-  T.group.rotation.set(rad(p.tilt+preview.tilt),rad(sp),0);
-  T.group.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-rad(preview.roll)));
+  update3DTransform(now);
   T.controls.update();
   if(T.bloom.enabled) T.composer.render(); else T.renderer.render(T.scene,T.camera);
 }
@@ -1193,6 +1209,48 @@ async function png3DBlob(size){
     return await new Promise((resolve,reject)=>T.renderer.domElement.toBlob(blob=>blob?resolve(blob):reject(new Error('Não foi possível gerar o PNG.')),'image/png'));
   }finally{T.fixed=false;resize3D();}
 }
+let glbBusy=false,glbExporterPromise=null;
+function ensureGLBExporter(){
+  if(THREE.GLTFExporter)return Promise.resolve();
+  if(!glbExporterPromise)glbExporterPromise=loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js').catch(e=>{glbExporterPromise=null;throw e;});
+  return glbExporterPromise;
+}
+function createGLBExporter(){
+  const exporter=new THREE.GLTFExporter();
+  exporter.register(writer=>({name:'KHR_materials_emissive_strength',writeMaterial(material,def){
+    if(!material.emissive)return;
+    const c=material.emissive.clone().multiplyScalar(material.emissiveIntensity||0),strength=Math.max(c.r,c.g,c.b);
+    if(strength>1){def.emissiveFactor=c.multiplyScalar(1/strength).toArray();def.extensions=def.extensions||{};def.extensions.KHR_materials_emissive_strength={emissiveStrength:strength};writer.extensionsUsed.KHR_materials_emissive_strength=true;}
+  }}));
+  return exporter;
+}
+function makeGLBScene(){
+  const scene=new THREE.Scene();scene.name='Estrela Armilar';
+  const model=T.group.clone(true);model.name='Simbolo';
+  model.traverse(o=>{if(o.isMesh){o.name='Plano '+(model.children.indexOf(o)+1);o.material=o.material.clone();o.material.name=t3.mat+' — '+o.name;o.material.userData={reflectionIntensity:t3.reflection};}});
+  scene.add(model);
+  const camera=T.camera.clone();camera.name='Camera do preview';scene.add(camera);
+  T.scene.children.filter(o=>o.isDirectionalLight||o.isPointLight||o.isSpotLight).forEach(o=>scene.add(o.clone()));
+  scene.userData={generator:'Estrela Armilar',shape:{...p},material:{...t3},colors:st.stops.slice(),note:'Environment reflections, exposure and bloom are viewer settings. Material and vertex colors are embedded.'};
+  scene.updateMatrixWorld(true);return scene;
+}
+async function downloadGLB(){
+  if(glbBusy)return;
+  if(view!=='3d'||!T){dlFlash('Abra o modo Volume e espere o modelo carregar.');return;}
+  glbBusy=true;syncAll();dlFlash('Preparando o modelo 3D…');
+  let scene;
+  try{
+    await ensureGLBExporter();
+    if(need3D)build3D();
+    update3DTransform(performance.now());T.controls.update();
+    scene=makeGLBScene();
+    const data=await new Promise((resolve,reject)=>createGLBExporter().parse(scene,resolve,reject,{binary:true,onlyVisible:true,trs:true}));
+    await DL.save({filename:'estrela-armilar-'+(t3.shape==='tube'?'linha':'preenchido')+'-'+t3.mat+'.glb',data:new Blob([data],{type:'model/gltf-binary'})});
+    dlFlash('GLB baixado com as cores e os materiais atuais.');
+  }catch(e){dlFlash('Não foi possível exportar o GLB: '+(e.message||e)+'. Tente novamente.');}
+  finally{if(scene)scene.traverse(o=>{if(o.isMesh)o.material.dispose();});glbBusy=false;syncAll();}
+}
+document.querySelectorAll('.js-dl-glb').forEach(b=>b.addEventListener('click',downloadGLB));
 async function doSave(kind){
   if(!DL) return;
   try{
@@ -1482,6 +1540,64 @@ $('#spin-speed').onchange=e=>{spinDuration=+e.target.value;t0=performance.now();
 $('#focus-preview').onclick=()=>{const focused=document.querySelector('.layout').classList.toggle('preview-focused');$('#focus-preview').textContent=focused?'Mostrar controles':'Ampliar preview';$('#focus-preview').setAttribute('aria-pressed',String(focused));window.dispatchEvent(new Event('resize'));};
 function setTheme(theme){document.documentElement.dataset.theme=theme;document.querySelectorAll('#theme-switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===theme)));try{localStorage.setItem('symbol-theme',theme);}catch(e){}need3D=true;update();}
 document.querySelectorAll('#theme-switch button').forEach(b=>b.onclick=()=>setTheme(b.dataset.theme));
+/* ---------- Estudos salvos e parâmetros portáteis ---------- */
+const STUDY_KEY='estrela-armilar-studies-v1';
+let savedStudies=[],pendingStudyCamera=null;
+function studyMessage(s){$('#study-status').textContent=s;}
+function captureStudy(){
+  if(view==='3d'&&T){if(need3D)build3D();T.controls.update();}
+  const pv={...preview};if(anim)pv.spin+=period()*(((performance.now()-t0)/spinDuration)%1);
+  return {format:'estrela-armilar',version:1,p:JSON.parse(JSON.stringify(p)),st:JSON.parse(JSON.stringify(st)),t3:{...t3},preview:pv,level,view,bgMode,showGrid,gridStep,guides,spinDuration,theme:document.documentElement.dataset.theme,
+    camera:T?{position:T.camera.position.toArray(),target:T.controls.target.toArray(),up:T.camera.up.toArray(),zoom:T.camera.zoom}:pendingStudyCamera};
+}
+function validateStudy(raw){
+  if(!raw||raw.format!=='estrela-armilar'||raw.version!==1)throw new Error('Formato de parâmetros inválido ou versão incompatível.');
+  const num=(x,a,b)=>{if(typeof x!=='number'||!Number.isFinite(x)||x<a||x>b)throw new Error('Há um valor fora dos limites.');return x;};
+  const en=(x,values)=>{if(!values.includes(x))throw new Error('Há uma opção desconhecida.');return x;};
+  const bool=x=>{if(typeof x!=='boolean')throw new Error('Há uma opção inválida.');return x;};
+  const group=(obj,ranges,enums,booleans=[])=>{if(!obj||typeof obj!=='object')throw new Error('Parâmetros incompletos.');const out={};for(const [k,[a,b]] of Object.entries(ranges))out[k]=num(obj[k],a,b);for(const [k,values]of Object.entries(enums))out[k]=en(obj[k],values);booleans.forEach(k=>out[k]=bool(obj[k]));return out;};
+  const shape=group(raw.p,{n:[2,6],ratio:[.4,1.6],depth:[0,.95],spin:[-100000,100000],tilt:[-100000,100000],persp:[0,.25],gap:[0,4],reach:[2,18],stroke:[.5,6],tipSize:[0,.35],soft:[0,2.5],frontPlane:[-1,5],overlayOpacity:[.1,.9]}, {mode:['axis','tri'],fillStyle:['flat','overlay'],tipStyle:['sharp','round','flat'],cap:['round','butt','square'],join:['round','miter','bevel']},['flip','cutsMin','cutsStd','cutsLine']);
+  if(!Number.isInteger(shape.n)||!Number.isInteger(shape.frontPlane))throw new Error('Número de planos inválido.');
+  if(!Array.isArray(raw.p.disabledPairs)||raw.p.disabledPairs.some(k=>typeof k!=='string'||!/^([0-5])-([0-5])$/.test(k)))throw new Error('Cortes inválidos.');shape.disabledPairs=[...new Set(raw.p.disabledPairs)];
+  const colors=group(raw.st,{angle:[0,360]}, {colorMode:['solid','linear','radial','plane'],fx:['none','neon','glass','soft']});
+  if(!Array.isArray(raw.st.stops)||raw.st.stops.length<1||raw.st.stops.length>8||raw.st.stops.some(c=>typeof c!=='string'||!/^#[\da-f]{6}$/i.test(c)))throw new Error('Cores inválidas.');colors.stops=raw.st.stops.slice();
+  const material=group(raw.t3,{thick:[.5,5],bloom:[0,1.5],exposure:[.5,1.8],roughness:[.04,1],metalness:[0,1],reflection:[0,2.5],transmission:[0,1],clearcoat:[0,1]},{mat:['glass','neon','chrome','grad'],shape:['tube','plate']});
+  const pv=group(raw.preview,{zoom:[.15,8],roll:[-1e7,1e7],spin:[-1e7,1e7],tilt:[-1e7,1e7],x:[-1e7,1e7],y:[-1e7,1e7]},{});
+  let camera=null;if(raw.camera){const v=k=>{const a=raw.camera[k];if(!Array.isArray(a)||a.length!==3)throw new Error('Câmera inválida.');return a.map(n=>num(n,-1e7,1e7));};camera={position:v('position'),target:v('target'),up:v('up'),zoom:num(raw.camera.zoom,.001,1000)};if(Math.hypot(...camera.up)<.001||Math.hypot(...camera.position.map((n,i)=>n-camera.target[i]))<.001)throw new Error('Câmera inválida.');}
+  return {format:raw.format,version:1,p:shape,st:colors,t3:material,preview:pv,camera,level:en(raw.level,['min','std','line']),view:en(raw.view,['2d','3d']),bgMode:en(raw.bgMode,['default','dark','white']),showGrid:bool(raw.showGrid),guides:bool(raw.guides),gridStep:en(raw.gridStep,[10,20,40]),spinDuration:en(raw.spinDuration,[3500,7000,14000]),theme:en(raw.theme,['light','dark'])};
+}
+function applyStudyCamera(){
+  if(!pendingStudyCamera||!T)return;const c=pendingStudyCamera;pendingStudyCamera=null;
+  const damping=T.controls.enableDamping;T.controls.enableDamping=false;T.controls.update();
+  T.camera.position.fromArray(c.position);T.camera.up.fromArray(c.up);T.controls.target.fromArray(c.target);T.camera.zoom=c.zoom;T.camera.updateProjectionMatrix();T.controls.update();T.controls.enableDamping=damping;
+}
+function restoreStudy(raw){
+  const q=validateStudy(raw); // Validate everything before changing the current study.
+  anim=false;cancelAnimationFrame(raf);ab.setAttribute('aria-pressed','false');ab.textContent='Girar';
+  Object.assign(p,q.p);Object.assign(st,q.st);Object.assign(t3,q.t3);Object.assign(preview,q.preview);
+  level=q.level;bgMode=q.bgMode;showGrid=q.showGrid;gridStep=q.gridStep;guides=q.guides;spinDuration=q.spinDuration;pendingStudyCamera=q.camera;
+  if(T)T.projectionKey=null;
+  $('#t_grid').checked=showGrid;$('#t_guides').checked=guides;$('#grid-size').value=gridStep;$('#spin-speed').value=spinDuration;$('#stagebox').dataset.bg=bgMode;
+  setTheme(q.theme);setView(q.view);syncAll();syncGrid();update();applyPreview();
+  studyMessage('Estudo restaurado. O giro fica pausado no ângulo salvo.');
+}
+function renderStudies(){
+  const sel=$('#study-list');sel.replaceChildren();
+  savedStudies.forEach((s,i)=>{const o=document.createElement('option');o.value=i;o.textContent=s.name;sel.appendChild(o);});
+  $('#study-load').disabled=!savedStudies.length;$('#study-delete').disabled=!savedStudies.length;
+}
+function writeStudies(next){localStorage.setItem(STUDY_KEY,JSON.stringify(next));savedStudies=next;renderStudies();}
+function studyAction(fn){try{fn();}catch(e){studyMessage(e.message||'Não foi possível carregar os parâmetros.');}}
+try{const arr=JSON.parse(localStorage.getItem(STUDY_KEY)||'[]');if(Array.isArray(arr))savedStudies=arr.filter(s=>{try{validateStudy(s.data);return typeof s.name==='string';}catch{return false;}});}catch(e){}
+renderStudies();
+$('#study-save').onclick=()=>studyAction(()=>{const name=$('#study-name').value.trim()||'Estudo '+(savedStudies.length+1);writeStudies([...savedStudies,{name:name.slice(0,80),data:captureStudy()}]);$('#study-list').value=savedStudies.length-1;studyMessage('Estudo salvo neste navegador. Use Copiar ou Baixar JSON para guardar fora dele.');});
+$('#study-load').onclick=()=>studyAction(()=>restoreStudy(savedStudies[+$('#study-list').value].data));
+$('#study-delete').onclick=()=>studyAction(()=>{const i=+$('#study-list').value;writeStudies(savedStudies.filter((_,k)=>k!==i));studyMessage('Estudo removido da lista.');});
+$('#study-copy').onclick=async()=>{const txt=JSON.stringify(captureStudy(),null,2);$('#study-json').value=txt;try{await navigator.clipboard.writeText(txt);studyMessage('Parâmetros copiados.');}catch{ $('#study-json').focus();$('#study-json').select();studyMessage('Texto selecionado. Use Ctrl+C para copiar.');}};
+$('#study-apply').onclick=()=>studyAction(()=>restoreStudy(JSON.parse($('#study-json').value)));
+$('#study-download').onclick=async()=>{try{await DL.save({filename:'estrela-armilar-parametros.json',data:new Blob([JSON.stringify(captureStudy(),null,2)],{type:'application/json'})});studyMessage('Parâmetros baixados em JSON.');}catch(e){studyMessage('Não foi possível baixar os parâmetros.');}};
+$('#study-file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>200000)throw new Error('Arquivo de parâmetros muito grande.');const txt=await f.text();restoreStudy(JSON.parse(txt));$('#study-json').value=txt;}catch(e){studyMessage(e.message);}finally{e.target.value='';}};
+
 let savedTheme;try{savedTheme=localStorage.getItem('symbol-theme');}catch(e){}setTheme(savedTheme==='dark'?'dark':'light');syncGrid();
 /* ---------- partida ---------- */
 syncAll();renderPresetIcons();update();
